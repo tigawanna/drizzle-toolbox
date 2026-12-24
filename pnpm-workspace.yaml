@@ -1,0 +1,6 @@
+packages:
+  - "packages/*"
+  - "apps/erd/bench/canvas/web"
+
+onlyBuiltDependencies:
+  - esbuild

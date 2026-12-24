@@ -1,0 +1,8 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": { "command": ["go", "tool", "wails3", "build"], "outputs": ["bin/**"] },
+    "test": { "command": ["go", "test", "./..."] },
+    "vet": { "command": ["go", "vet", "./..."] }
+  }
+}

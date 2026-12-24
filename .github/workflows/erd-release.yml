@@ -1,0 +1,218 @@
+# Builds Drizzle ERD for Linux, Windows and macOS and publishes a GitHub release, in
+# the shape that scripts/install.sh, scripts/install.ps1 and the app's own updater
+# expect. From a commit on main:
+#
+#   git tag erd-v0.1.0 && git push origin erd-v0.1.0
+#
+# or run it from the Actions tab with main selected. A tag with a suffix, such as
+# erd-v0.2.0-rc.1, makes a prerelease, which nobody is updated to.
+#
+# Linux and Windows are published as soon as they pass. macOS joins the same release
+# when it is ready, so a slow or broken macOS build holds nobody up. Retry it with
+# "Re-run failed jobs".
+#
+# Optional repository secret: UPDATER_SIGNING_KEY (docs/releasing.md).
+name: ERD release
+
+on:
+  push:
+    tags: ["erd-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, for example erd-v0.1.0 (created on main if missing)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erd-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  VERSION_VARIABLE: github.com/tigawanna/drizzle-toolbox/apps/erd/internal/buildinfo.Version
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check the tag and commit
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^erd-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The tag must look like erd-v0.1.0, not $RELEASE_TAG"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main. Merge first, then tag the merge commit."; exit 1
+          fi
+          # Run by hand, the workflow builds main's newest commit. An existing tag may be elsewhere.
+          if tagged=$(git rev-parse -q --verify "refs/tags/$RELEASE_TAG^{commit}") && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$RELEASE_TAG already exists on another commit. Pick a new version."; exit 1
+          fi
+          echo "version=${RELEASE_TAG#erd-v}" >> "$GITHUB_OUTPUT"
+
+  quality:
+    needs: check
+    uses: ./.github/workflows/quality.yml
+
+  linux:
+    name: Linux (amd64)
+    needs: [check, quality]
+    # An old release on purpose: a program built here also runs on newer systems.
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Build
+        working-directory: apps/erd
+        run: |
+          go build -tags production -trimpath -buildvcs=false -ldflags "-s -w -X $VERSION_VARIABLE=$VERSION" \
+            -o bin/drizzle-erd-linux-amd64 .
+          test "$(bin/drizzle-erd-linux-amd64 version)" = "$VERSION"
+      - run: scripts/package-linux-deb.sh apps/erd/bin/drizzle-erd-linux-amd64 "$VERSION"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux
+          path: |
+            apps/erd/bin/drizzle-erd-linux-amd64
+            apps/erd/bin/*.deb
+          if-no-files-found: error
+          overwrite: true
+
+  windows:
+    name: Windows (amd64)
+    needs: [check, quality]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Build
+        working-directory: apps/erd
+        run: |
+          # The icon and manifest reach the program through a .syso file, which go build links in.
+          sed -i "s/0\.0\.0/${VERSION%%-*}/" build/windows/info.json
+          go tool wails3 generate syso -arch amd64 -icon build/windows/icon.ico -manifest build/windows/app.manifest \
+            -info build/windows/info.json -out rsrc_windows_amd64.syso
+          # windowsgui: no console window behind the app.
+          go build -tags production -trimpath -buildvcs=false -ldflags "-s -w -H windowsgui -X $VERSION_VARIABLE=$VERSION" \
+            -o bin/drizzle-erd-windows-amd64.exe .
+          test "$(bin/drizzle-erd-windows-amd64.exe version | tr -d '\r')" = "$VERSION"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: apps/erd/bin/drizzle-erd-windows-amd64.exe
+          if-no-files-found: error
+          overwrite: true
+      # Shows how the parts behave on Windows without holding up a release.
+      - name: Test on Windows
+        continue-on-error: true
+        run: go test ./apps/erd/... ./packages/database/... ./packages/drizzle-schema/...
+
+  macos:
+    name: macOS (universal)
+    needs: [check, quality]
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: scripts/package-macos.sh "$VERSION" "$GITHUB_WORKSPACE/drizzle-erd-darwin-universal.zip"
+      - name: Check that the bundle starts
+        run: |
+          ditto -x -k drizzle-erd-darwin-universal.zip check
+          test "$("check/Drizzle ERD.app/Contents/MacOS/drizzle-erd" version)" = "$VERSION"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos
+          path: drizzle-erd-darwin-universal.zip
+          if-no-files-found: error
+          overwrite: true
+      - name: Test on macOS
+        continue-on-error: true
+        run: go test ./apps/erd/... ./packages/database/... ./packages/drizzle-schema/...
+
+  release:
+    name: Publish the release
+    needs: [check, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/erd/go.mod
+          cache: false
+      # By name: macOS may have uploaded its build too, and that joins later.
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows
+          path: dist
+      - name: Sign and add checksums
+        run: scripts/sign-release.sh dist
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Drizzle ERD ${{ needs.check.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ contains(needs.check.outputs.version, '-') }}
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          files: dist/*
+
+  release-macos:
+    name: Add macOS to the release
+    needs: [macos, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/erd/go.mod
+          cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: macos
+          path: dist
+      - name: Sign and add checksums
+        run: |
+          scripts/sign-release.sh dist
+          gh release download "$RELEASE_TAG" --pattern SHA256SUMS --output published
+          # A re-run replaces the macOS lines and leaves the others alone.
+          { grep -v darwin published || true; cat dist/SHA256SUMS; } > merged
+          mv merged dist/SHA256SUMS
+      - name: Upload
+        # The checksums go last: the installer and updater take a line there to mean the file is up.
+        run: |
+          gh release upload "$RELEASE_TAG" dist/drizzle-erd-darwin-universal.zip* --clobber
+          gh release upload "$RELEASE_TAG" dist/SHA256SUMS --clobber

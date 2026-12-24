@@ -1,0 +1,18 @@
+name: Setup
+description: Go, and on Linux the libraries the window is built against.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: apps/erd/go.mod
+        cache-dependency-path: |
+          apps/erd/go.sum
+          packages/*/go.sum
+          go.work.sum
+    - name: Install GTK 4 and WebKitGTK 6
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libx11-dev pkg-config

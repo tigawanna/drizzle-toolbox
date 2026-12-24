@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "tui",
+  "futureFlags": {
+    "experimentalGoWorkspaces": true,
+    "experimentalTaskCommand": true
+  },
+  "globalPassThroughEnv": [
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "WAILS_FLUIDUI_SOFTWARE",
+    "WAILS_FLUIDUI_MCP"
+  ],
+  "tasks": {
+    "build": { "outputs": ["bin/**"] },
+    "test": {},
+    "vet": {}
+  }
+}

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://v3.wails.io/schemas/wails.v3.json
+version: 3
+project:
+  name: drizzle-erd
+  product_name: Drizzle ERD
+  identifier: com.tigawanna.drizzle-erd
+  version: 0.1.0
+  binary_name: drizzle-erd
+  company: tigawanna
+  description: See and edit a Drizzle schema as a diagram
+  copyright: © 2026, tigawanna
+  native: true # drawn by FluidUI, with no web view
+  icon: build/appicon.png
+frontend:
+  disabled: true
+build:
+  output: bin
+dev:
+  # scripts/erd-dev.mjs writes packages-changed.txt, which git ignores and Wails must not.
+  watch: ['**/*.go', go.mod, go.sum, wails.yaml, packages-changed.txt]
+  use_git_ignore: false
+darwin:
+  minimum_version: "13.0"
+  formats: [dmg]
+windows:
+  formats: [nsis]
+linux:
+  formats: [deb, rpm, archlinux, appimage]
+packages:
+  dmg:
+    background: build/darwin/dmg-background.png

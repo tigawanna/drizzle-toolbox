@@ -1,0 +1,2 @@
+# Windows runners would otherwise check files out with CRLF, and tests compare text.
+* text=auto eol=lf

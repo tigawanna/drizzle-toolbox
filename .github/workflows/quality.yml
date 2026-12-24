@@ -1,0 +1,32 @@
+name: Quality
+
+# Formats, vets and tests every Go module. erd-release.yml calls it too, so nothing is
+# released from a commit that fails.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The workflow's name keeps a release's checks apart from main's own.
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Vet and test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Formatting
+        run: test -z "$(gofmt -l apps packages)" || { gofmt -l apps packages; echo "::error::Run gofmt -w on these files"; exit 1; }
+      # The package patterns cover every module in go.work.
+      - run: go vet ./apps/erd/... ./packages/database/... ./packages/drizzle-schema/...
+      - run: go test ./apps/erd/... ./packages/database/... ./packages/drizzle-schema/...
+      - name: Install scripts parse
+        run: for f in scripts/*.sh; do sh -n "$f"; done

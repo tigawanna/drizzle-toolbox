@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Drizzle ERD
+Comment=See and edit a Drizzle schema as a diagram
+Exec=drizzle-erd %f
+Icon=drizzle-erd
+Terminal=false
+Categories=Development;Database;
+StartupWMClass=com.tigawanna.drizzle-erd
+StartupNotify=true

@@ -1,0 +1,6 @@
+html, body, #root { margin: 0; height: 100%; background: #16181d; font: 13.5px Inter, system-ui, sans-serif; }
+.table { box-sizing: border-box; height: 100%; background: #1d2026; color: #eceef2; border: 1px solid #31353e; border-radius: 9px; overflow: hidden; box-shadow: 0 2px 9px rgb(0 0 0 / .16); }
+.table header { box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; font-weight: 650; border-top: 3px solid #6ea8fe; background: rgb(110 168 254 / .16); }
+.table div { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 28px; }
+.table div span { color: #9ba2af; font-size: 12px; }
+.react-flow__handle { opacity: 0; }

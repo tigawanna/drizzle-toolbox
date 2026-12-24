@@ -1,0 +1,6 @@
+/bin/
+/.wails/
+/*.png
+/trace.jsonl
+/*.syso
+/packages-changed.txt

@@ -1,0 +1,7 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": { "command": ["go", "test", "./..."] },
+    "vet": { "command": ["go", "vet", "./..."] }
+  }
+}

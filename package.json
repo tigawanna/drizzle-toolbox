@@ -1,0 +1,22 @@
+{
+  "name": "drizzle-toolbox",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Desktop and agent tools for Drizzle ORM projects. First tool: a visual ERD editor.",
+  "type": "module",
+  "scripts": {
+    "erd:dev": "node scripts/erd-dev.mjs",
+    "erd:build": "turbo run build --filter=erd",
+    "erd:install": "scripts/install-dev.sh",
+    "build": "turbo run build --filter=!go-workspace",
+    "test": "turbo run test --filter=!go-workspace",
+    "vet": "turbo run vet --filter=!go-workspace"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.15"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@10.27.0"
+}
