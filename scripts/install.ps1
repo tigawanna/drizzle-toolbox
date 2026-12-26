@@ -11,10 +11,16 @@ if ($args.Count -gt 0) {
   $tag = $args[0]
 } else {
   # The repository can hold other tools, so only this one's finished releases count.
-  $found = Invoke-RestMethod "https://api.github.com/repos/$repo/releases?per_page=50" |
-    Where-Object { $_.tag_name -match '^erd-v[0-9.]+$' } | Select-Object -First 1
-  if (-not $found) { throw "There is no release yet. See https://github.com/$repo/releases" }
-  $tag = $found.tag_name
+  # The brackets matter: without them Windows PowerShell pipes the whole list as one item.
+  try {
+    $tags = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases?per_page=50") | ForEach-Object { $_.tag_name }
+  } catch {
+    # The API answers 403 after 60 requests an hour from one address, which a whole
+    # network can share. The feed has no such limit, but lists only the newest few.
+    $tags = (Invoke-RestMethod "https://github.com/$repo/releases.atom") | ForEach-Object { ($_.id -split '/')[-1] }
+  }
+  $tag = $tags | Where-Object { $_ -match '^erd-v[0-9.]+$' } | Select-Object -First 1
+  if (-not $tag) { throw "There is no finished release yet. See https://github.com/$repo/releases" }
 }
 $base = "https://github.com/$repo/releases/download/$tag"
 

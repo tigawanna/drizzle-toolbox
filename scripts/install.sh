@@ -7,6 +7,7 @@ set -eu
 repo=tigawanna/drizzle-toolbox
 releases=${DRIZZLE_ERD_RELEASES:-"https://github.com/$repo/releases/download"}
 api=${DRIZZLE_ERD_API:-"https://api.github.com/repos/$repo/releases?per_page=50"}
+feed=${DRIZZLE_ERD_FEED:-"https://github.com/$repo/releases.atom"}
 tag=${1:-}
 
 fail() { echo "$1" >&2; exit 1; }
@@ -32,17 +33,24 @@ checksum_in() {
 if [ -n "$tag" ]; then
   checksum_in "$tag" || fail "$tag has no $asset. See https://github.com/$repo/releases"
 else
-  curl -fsSL "$api" -o "$tmp/releases.json" || fail "Could not reach GitHub."
   # The repository can hold other tools, so only this one's tags count. Digits and dots
   # alone leave out test releases such as erd-v0.2.0-rc.1.
-  for candidate in $(grep -o '"tag_name": *"erd-v[0-9.]*"' "$tmp/releases.json" | cut -d'"' -f4); do
+  if curl -fsSL "$api" -o "$tmp/releases" 2>/dev/null; then
+    candidates=$(grep -o '"tag_name": *"erd-v[0-9.]*"' "$tmp/releases" | cut -d'"' -f4)
+  else
+    # The API answers 403 after 60 requests an hour from one address, which a whole
+    # network can share. The feed has no such limit, but lists only the newest few.
+    curl -fsSL "$feed" -o "$tmp/releases" || fail "Could not list the releases on GitHub."
+    candidates=$(sed -n 's|.*<id>tag:github.com,2008:Repository/[0-9]*/\(erd-v[0-9.]*\)</id>.*|\1|p' "$tmp/releases")
+  fi
+  for candidate in $candidates; do
     if checksum_in "$candidate"; then tag=$candidate; break; fi
   done
-  [ -n "$tag" ] || fail "No release has $asset yet. See https://github.com/$repo/releases"
+  [ -n "$tag" ] || fail "No finished release has $asset yet. See https://github.com/$repo/releases"
 fi
 
 echo "Downloading Drizzle ERD ${tag#erd-v}..."
-curl -fsSL "$releases/$tag/$asset" -o "$tmp/$asset" || fail "The download failed."
+curl -fL --progress-bar "$releases/$tag/$asset" -o "$tmp/$asset" || fail "The download failed."
 if command -v sha256sum >/dev/null 2>&1; then
   actual=$(sha256sum "$tmp/$asset" | cut -d' ' -f1)
 else
