@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/tigawanna/drizzle-toolbox/apps/erd/internal/session"
 	"github.com/tigawanna/drizzle-toolbox/apps/erd/internal/ui"
 	"github.com/tigawanna/drizzle-toolbox/apps/erd/internal/updater"
+	"github.com/tigawanna/drizzle-toolbox/apps/erd/internal/windowstate"
 )
 
 func main() {
@@ -108,7 +110,11 @@ func desktop(state *session.Session, args []string) error {
 			window.Problem(err)
 		}
 	}
-	app.Window.NewFluidUIWindow(window.Window())
+	// Open the way the user left it: same size, and maximised or full screen if it was.
+	options := window.Window()
+	windowPath := filepath.Join(session.DefaultStateDir(), "window.json")
+	windowstate.Restore(windowPath, &options)
+	windowstate.Remember(app.Window.NewFluidUIWindow(options), windowPath, options, slog.Default())
 	go state.Watch()
 	return app.Run()
 }
